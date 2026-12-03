@@ -8,6 +8,7 @@ Tokofy, e-invoice, BlogBot, PinForge). Local models only: no external AI APIs.
 - Deploying to the VPS: [`DEPLOY.md`](DEPLOY.md)
 - Master upgrade spec + gap audit: [`KONEQTI_GATEWAY_MASTER.md`](KONEQTI_GATEWAY_MASTER.md) · [`GATEWAY_AUDIT.md`](GATEWAY_AUDIT.md)
 - MesgAI contract: [`MESGAI_GATEWAY_HANDOVER.md`](MESGAI_GATEWAY_HANDOVER.md)
+- Licence check of Reelora/KoneqtiStudio models: [`MODEL_REGISTRY.md`](MODEL_REGISTRY.md)
 
 ```
 VPS2 product backends ──http://127.0.0.1:8787──► gateway (127.0.0.1 only)   [VPS1 only via nginx allowlist]

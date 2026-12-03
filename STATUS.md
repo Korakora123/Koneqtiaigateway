@@ -115,6 +115,12 @@ Only a sha256 of the request is stored, never the prompt; answers expire and are
 `DELETE /v1/subtenants/:id/data`. Response header `x-kq-cache`; hits cost 0 tokens and show as
 `cache_hits` in `/v1/usage`.
 
+## Reelora / KoneqtiStudio models
+Licence + hardware check of the requested image, video, lip-sync, voice, upscaling and music
+models: `MODEL_REGISTRY.md` (3 Dec 2026). None are installed yet (GPU lane is later). Not for
+commercial use: FLUX.1 dev / Kontext dev, F5-TTS weights, XTTS-v2, Wav2Lip, CodeFormer,
+HeartMuLa MuLaCover, YuE2 (companies). Chatterbox (planned voice cloning) is retired since Aug 2026.
+
 ## Owner manual steps (see DEPLOY.md)
 1. Approve/do: Docker (if missing), 4 GB swap file.
 2. Create product keys (MesgAI's as product `mesgai`); fill `.env` (`PRODUCT_KEYS`, `ALLOWED_IPS`, `TZ`).
