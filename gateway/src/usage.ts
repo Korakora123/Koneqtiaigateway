@@ -24,6 +24,9 @@ export interface UsageRecord {
   stream: number;
   /** hit | miss | off | '' (not cacheable) */
   cache: string;
+  /** GPU jobs: seconds on a rented machine and their cost. */
+  gpu_seconds?: number;
+  cost_usd?: number;
 }
 
 export interface TaskUsage {
@@ -37,6 +40,8 @@ export interface TaskUsage {
   chars: number;
   avg_latency_ms: number;
   cache_hits: number;
+  gpu_sec: number;
+  cost_usd: number;
 }
 
 export interface SubtenantSettings {
@@ -59,9 +64,9 @@ export class UsageStore {
     this.migrate();
     this.insertStmt = this.db.prepare(`
       INSERT INTO usage (ts, request_id, product, subtenant, task, model, priority, status, error_code,
-                         queue_ms, latency_ms, tokens_in, tokens_out, audio_seconds, chars, stream, cache)
+                         queue_ms, latency_ms, tokens_in, tokens_out, audio_seconds, chars, stream, cache, gpu_seconds, cost_usd)
       VALUES (@ts, @request_id, @product, @subtenant, @task, @model, @priority, @status, @error_code,
-              @queue_ms, @latency_ms, @tokens_in, @tokens_out, @audio_seconds, @chars, @stream, @cache)`);
+              @queue_ms, @latency_ms, @tokens_in, @tokens_out, @audio_seconds, @chars, @stream, @cache, @gpu_seconds, @cost_usd)`);
     this.touchStmt = this.db.prepare(
       `INSERT OR IGNORE INTO subtenants (product, subtenant, retention_days, allow_cache, created_at, updated_at)
        VALUES (?, ?, 0, 1, ?, ?)`,
@@ -109,10 +114,13 @@ export class UsageStore {
     `);
     const after = this.db.prepare(`PRAGMA table_info(usage)`).all() as Array<{ name: string }>;
     if (!after.some((c) => c.name === 'cache')) this.db.exec(`ALTER TABLE usage ADD COLUMN cache TEXT NOT NULL DEFAULT ''`);
+    if (!after.some((c) => c.name === 'gpu_seconds')) {
+      this.db.exec(`ALTER TABLE usage ADD COLUMN gpu_seconds REAL NOT NULL DEFAULT 0; ALTER TABLE usage ADD COLUMN cost_usd REAL NOT NULL DEFAULT 0;`);
+    }
   }
 
   record(r: UsageRecord): void {
-    this.insertStmt.run(r);
+    this.insertStmt.run({ gpu_seconds: 0, cost_usd: 0, ...r });
   }
 
   /** Subtenants are created automatically on first use (master spec §11.1). */
@@ -130,7 +138,8 @@ export class UsageStore {
         `SELECT task, COUNT(*) AS calls, SUM(status >= 400) AS errors, SUM(status = 503) AS busy,
                 SUM(tokens_in) AS tokens_in, SUM(tokens_out) AS tokens_out,
                 ROUND(SUM(audio_seconds), 1) AS audio_sec, SUM(chars) AS chars,
-                CAST(AVG(latency_ms) AS INTEGER) AS avg_latency_ms, SUM(cache = 'hit') AS cache_hits
+                CAST(AVG(latency_ms) AS INTEGER) AS avg_latency_ms, SUM(cache = 'hit') AS cache_hits,
+                ROUND(SUM(gpu_seconds), 1) AS gpu_sec, ROUND(SUM(cost_usd), 4) AS cost_usd
          FROM usage WHERE ${where} GROUP BY task ORDER BY task`,
       )
       .all(...args) as Array<Omit<TaskUsage, 'tokens'> & { task: string }>;

@@ -168,6 +168,47 @@ export class KoneqtiAI {
     return { ...(await res.json()), meta: meta(res) };
   }
 
+  /**
+   * Submit a GPU job (image.generate, image.edit, …) → {id, status: 'queued', …}.
+   * The gateway starts a rented GPU only when jobs wait, and stops it when idle.
+   */
+  async createJob(type, input, opts) {
+    const res = await this.request(
+      '/v1/jobs',
+      {
+        method: 'POST',
+        headers: this.headers(opts),
+        body: JSON.stringify({ type, input, ...(opts.model ? { model: opts.model } : {}), ...(opts.webhookUrl ? { webhook_url: opts.webhookUrl } : {}) }),
+      },
+      opts,
+    );
+    return res.json();
+  }
+
+  async getJob(id, opts) {
+    const res = await this.request(`/v1/jobs/${encodeURIComponent(id)}`, { method: 'GET', headers: this.headers(opts, false) }, opts);
+    return res.json();
+  }
+
+  /** Polls until the job ends (or timeoutMs). A cold GPU start can take minutes — prefer webhooks. */
+  async waitJob(id, opts) {
+    const until = Date.now() + (opts.timeoutMs ?? 15 * 60_000);
+    for (;;) {
+      const j = await this.getJob(id, opts);
+      if (['succeeded', 'failed', 'cancelled'].includes(j.status)) return j;
+      if (Date.now() > until) throw new GatewayError(504, 'job_wait_timeout', `job ${id} still ${j.status}`);
+      await sleep(opts.pollMs ?? 3000, opts.signal);
+    }
+  }
+
+  /** Downloads one output file of a finished job → Buffer. */
+  async jobOutput(job, name, opts) {
+    const out = job.outputs.find((o) => o.name === name) ?? job.outputs[0];
+    if (!out) throw new GatewayError(404, 'output_not_found', 'job has no outputs');
+    const res = await this.request(out.url, { method: 'GET', headers: this.headers(opts, false) }, opts);
+    return Buffer.from(await res.arrayBuffer());
+  }
+
   /** Voice note → {text, language, confidence, duration_sec}. `audio` is a Buffer/Uint8Array/Blob. */
   async transcribe(audio, opts) {
     const form = new FormData();

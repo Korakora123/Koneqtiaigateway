@@ -1,0 +1,106 @@
+# Async jobs on rented GPUs (master spec §7, §9). Products call POST /v1/jobs; the gateway queues
+# the job; the SUPERVISOR starts a GPU machine for the job's pack only when work is waiting, and
+# stops it when it has been idle. Nothing runs (or costs money) while there is no work.
+#
+# Models are open-source weights, downloaded by the worker on first use into the pack's model
+# cache (keep that on a persistent/network volume so a restarted GPU does not download again).
+# Model ids and quality notes: MODEL_REGISTRY.md.
+
+supervisor:
+  tick_s: 10                 # how often the supervisor checks queues and workers
+  heartbeat_timeout_s: 60    # worker silent this long → considered dead, job re-queued, machine stopped
+  start_timeout_s: 900       # machine started but no worker registered after this → stop it, try again
+  max_attempts: 2            # a job is retried once on another worker, then failed
+
+outputs:
+  retention_hours: 72        # result files are deleted after this
+  max_upload_mb: 512
+
+# Where packs run. `script` = the owner's start/stop commands for the GPU rental provider
+# (e.g. the provider's CLI). The supervisor passes PACK, MACHINE_ID, GATEWAY_URL, WORKER_TOKEN,
+# MODELS (comma list), GPU_TYPE as environment variables.
+# The start command must print the provider's machine id on its last line; stop gets it as MACHINE_ID.
+# `manual` = supervisor only logs that a machine is needed (testing, or a worker started by hand).
+providers:
+  gpu-rental:
+    type: script
+    start: /config/providers/start-gpu.sh
+    stop: /config/providers/stop-gpu.sh
+  manual:
+    type: manual
+
+packs:
+  # Each pack = one machine type with a set of models. A worker serves only its pack's job types.
+  image:
+    provider: gpu-rental
+    gpu: "24GB (RTX 4090 / L4 / A5000 class)"
+    price_per_hour_usd: 0.45      # what the rental costs — used for cost per job (💲 set real price)
+    idle_stop_s: 600              # stop the machine after 10 min without jobs
+    max_machines: 1
+    models: [flux-schnell, flux-dev, qwen-image, qwen-image-edit, flux-kontext-dev, real-esrgan]
+  video:
+    provider: gpu-rental
+    gpu: "24GB"
+    price_per_hour_usd: 0.45
+    idle_stop_s: 600
+    max_machines: 1
+    models: [wan2.2-ti2v-5b, ltx-video, rife, real-esrgan]
+  video-xl:
+    provider: gpu-rental
+    gpu: "80GB (A100 / H100)"
+    price_per_hour_usd: 2.00
+    idle_stop_s: 300              # expensive: stop sooner
+    max_machines: 1
+    models: [wan2.2-a14b, hunyuanvideo]
+  ugc:
+    provider: gpu-rental
+    gpu: "24GB"
+    price_per_hour_usd: 0.45
+    idle_stop_s: 600
+    max_machines: 1
+    models: [infinitetalk, latentsync, musetalk, codeformer, chatterbox, gpt-sovits, cosyvoice]
+  audio:
+    provider: gpu-rental
+    gpu: "24GB"
+    price_per_hour_usd: 0.45
+    idle_stop_s: 600
+    max_machines: 1
+    models: [ace-step, heartmula, yue2, cosyvoice, chatterbox]
+
+# Model catalogue: Hugging Face repo the worker downloads on first use.
+# `gated: true` → accept the licence on huggingface.co with the account whose HF_TOKEN the worker uses.
+models:
+  flux-schnell:      { repo: black-forest-labs/FLUX.1-schnell }
+  flux-dev:          { repo: black-forest-labs/FLUX.1-dev, gated: true }
+  flux-kontext-dev:  { repo: black-forest-labs/FLUX.1-Kontext-dev, gated: true }
+  qwen-image:        { repo: Qwen/Qwen-Image }
+  qwen-image-edit:   { repo: Qwen/Qwen-Image-Edit }
+  real-esrgan:       { repo: ai-forever/Real-ESRGAN }
+  wan2.2-ti2v-5b:    { repo: Wan-AI/Wan2.2-TI2V-5B-Diffusers }
+  wan2.2-a14b:       { repo: Wan-AI/Wan2.2-T2V-A14B-Diffusers }
+  ltx-video:         { repo: Lightricks/LTX-Video }
+  hunyuanvideo:      { repo: hunyuanvideo-community/HunyuanVideo }
+  rife:              { repo: hzwer/Practical-RIFE }
+  infinitetalk:      { repo: MeiGen-AI/InfiniteTalk }
+  latentsync:        { repo: ByteDance/LatentSync-1.6 }
+  musetalk:          { repo: TMElyralab/MuseTalk }
+  codeformer:        { repo: sczhou/CodeFormer }
+  chatterbox:        { repo: ResembleAI/chatterbox }
+  gpt-sovits:        { repo: lj1995/GPT-SoVITS }
+  cosyvoice:         { repo: FunAudioLLM/CosyVoice2-0.5B }
+  ace-step:          { repo: ACE-Step/Ace-Step1.5 }
+  heartmula:         { repo: HeartMuLa/HeartMuLa-oss-3B }
+  yue2:              { repo: m-a-p/YuE2-3B }
+
+# Job types products can send. `ready: false` = registered, worker handler not built yet → 501.
+job_types:
+  image.generate:   { pack: image, default_model: flux-schnell, models: [flux-schnell, flux-dev, qwen-image], timeout_s: 600, ready: true }
+  image.edit:       { pack: image, default_model: qwen-image-edit, models: [qwen-image-edit, flux-kontext-dev], timeout_s: 600, ready: true }
+  image.upscale:    { pack: image, default_model: real-esrgan, models: [real-esrgan], timeout_s: 600, ready: false }
+  video.generate:   { pack: video, default_model: wan2.2-ti2v-5b, models: [wan2.2-ti2v-5b, ltx-video], timeout_s: 3600, ready: false }
+  video.final:      { pack: video-xl, default_model: wan2.2-a14b, models: [wan2.2-a14b, hunyuanvideo], timeout_s: 7200, ready: false }
+  video.interpolate: { pack: video, default_model: rife, models: [rife], timeout_s: 1800, ready: false }
+  ugc.talking:      { pack: ugc, default_model: infinitetalk, models: [infinitetalk, musetalk], timeout_s: 3600, ready: false }
+  ugc.lipsync:      { pack: ugc, default_model: latentsync, models: [latentsync, musetalk], timeout_s: 3600, ready: false }
+  voice.clone_tts:  { pack: ugc, default_model: chatterbox, models: [chatterbox, gpt-sovits, cosyvoice], timeout_s: 900, ready: false }
+  music.generate:   { pack: audio, default_model: ace-step, models: [ace-step, heartmula, yue2], timeout_s: 1800, ready: false }

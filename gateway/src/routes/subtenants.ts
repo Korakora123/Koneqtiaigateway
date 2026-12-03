@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Deps } from '../deps.js';
 import { GatewayError } from '../errors.js';
+import { deleteSubtenantJobs } from './jobs.js';
 
 const ID_RE = /^[A-Za-z0-9._:@-]{1,128}$/;
 
@@ -44,7 +45,11 @@ export function registerSubtenants(app: FastifyInstance, deps: Deps): void {
 
   app.delete('/v1/subtenants/:id/data', async (req) => {
     const id = subtenantParam(req.params);
-    const removed = { ...deps.usage.deleteSubtenant(req.ctx.product!, id), cache_entries: deps.cache.deleteSubtenant(req.ctx.product!, id) };
+    const removed = {
+      ...deps.usage.deleteSubtenant(req.ctx.product!, id),
+      cache_entries: deps.cache.deleteSubtenant(req.ctx.product!, id),
+      jobs: deleteSubtenantJobs(deps, req.ctx.product!, id),
+    };
     req.log.info({ product: req.ctx.product, subtenant: id, ...removed }, 'subtenant data deleted');
     return { ok: true, removed: { ...removed, voices: 0 } };
   });

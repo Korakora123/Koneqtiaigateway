@@ -36,6 +36,8 @@ export function registerHealth(app: FastifyInstance, deps: Deps): void {
     else if (missingModels.length) alerts.push('model_not_pulled');
     if (!speechOk) alerts.push('speech_down');
     if (!ttsOk) alerts.push('tts_down');
+    const stuck = deps.jobs.stuckStopping();
+    if (stuck.length) alerts.push('gpu_machine_stop_failed');
 
     // `ok` = the core chat path works. Speech/TTS problems show as alerts (degraded).
     const ok = ollamaOk && missingModels.length === 0;
@@ -49,6 +51,12 @@ export function registerHealth(app: FastifyInstance, deps: Deps): void {
       services: { ollama: ollamaOk, speech: speechOk, tts: ttsOk },
       models_missing: missingModels,
       queues: Object.values(deps.pools).map((p) => p.stats()),
+      gpu: {
+        supervisor: deps.supervisor ? 'on' : 'off',
+        queued: Object.fromEntries(Object.keys(deps.files.jobs.packs).map((p) => [p, deps.jobs.queuedCount(p)])),
+        machines: deps.jobs.liveMachines().map((m) => ({ id: m.id, pack: m.pack, status: m.status, busy: Boolean(m.current_job) })),
+        stop_failed: stuck.map((m) => m.id),
+      },
       reply_p95_ms: p95,
       host,
       uptime_s: Math.round(process.uptime()),

@@ -8,14 +8,15 @@ BlogBot / KoneqtiSEO** (images), **social media products** (posts, UGC-style vid
 Quality notes are our judgement from the models' published results — **to be confirmed on our own
 test prompts** (master spec §13: golden set before a model goes live). Status today: the gateway
 has only Qwen3-4B (text), faster-whisper (speech-to-text) and Piper (basic TTS). **Everything below
-marked "missing" still has to be added**, on GPU workers (VPS2 has no GPU).
+marked "missing" still has to be added** as a worker handler; the GPU job lane, supervisor
+(machines on only when there is work) and worker are built — see STATUS.md "GPU jobs".
 
 ## A. Recommended stack per job
 
 | Job | Best quality | Fast / draft | Notes | Status |
 |---|---|---|---|---|
-| **Blog headers, pins, social images** | FLUX.1 dev (photoreal, best aesthetics) · Qwen-Image (best at text inside images) | FLUX.1 schnell (1–4 steps) | English text in images: Qwen-Image. Urdu/Arabic text: no model writes it reliably → add text as an overlay in code | missing |
-| **Image edits** (change background, product swap, style) | FLUX.1 Kontext dev · Qwen-Image-Edit | — | Qwen-Image-Edit also edits text inside images | missing |
+| **Blog headers, pins, social images** | FLUX.1 dev (photoreal, best aesthetics) · Qwen-Image (best at text inside images) | FLUX.1 schnell (1–4 steps) | English text in images: Qwen-Image. Urdu/Arabic text: no model writes it reliably → add text as an overlay in code | **built** (`image.generate`), not yet run on a GPU |
+| **Image edits** (change background, product swap, style) | FLUX.1 Kontext dev · Qwen-Image-Edit | — | Qwen-Image-Edit also edits text inside images | **built** (`image.edit`), not yet run on a GPU |
 | **Text/image → video** (Reelora scenes, social clips) | Wan 2.2 A14B (top open quality, 720p) · HunyuanVideo | Wan 2.2 TI2V-5B (720p, one 24 GB GPU) · LTX-Video / LTX-2.5 (near real-time drafts) | Draft with 5B/LTX → final with A14B only after approval (master §9 draft→final) | missing |
 | **UGC talking person** (avatar speaks a script, full body/upper body) | InfiniteTalk (audio-driven, long videos, natural head + body motion) | MuseTalk (real-time, lower quality) | Image or video of a person + voice audio → talking video | missing |
 | **Lip-sync existing video** (dub a real clip into another language) | LatentSync 1.6 (sharpest lips) | MuseTalk | Wav2Lip is the old generation — visibly blurrier mouth; keep only as fallback | missing |

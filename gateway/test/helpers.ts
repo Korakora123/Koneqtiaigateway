@@ -2,6 +2,8 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { Writable } from 'node:stream';
 import { join } from 'node:path';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { loadEnv } from '../src/config/env.js';
 import { loadFileConfig } from '../src/config/files.js';
@@ -11,6 +13,7 @@ import { sha256Hex } from '../src/auth.js';
 export const CONFIG_DIR = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..', 'config');
 export const KEY = 'test-key-mesgai-0123456789';
 export const KEY2 = 'test-key-tokofy-0123456789';
+export const WORKER_TOKEN = 'test-worker-token-0123456789';
 
 export type Handler = (req: IncomingMessage, body: Buffer, res: ServerResponse) => void | Promise<void>;
 
@@ -112,6 +115,9 @@ export async function harness(envOver: Record<string, string> = {}, now?: () => 
     USAGE_DB_PATH: ':memory:',
     LOG_LEVEL: 'info',
     OFFPEAK_WINDOW: '01:00-07:00',
+    SUPERVISOR_ENABLED: 'false',
+    WORKER_TOKENS: sha256Hex(WORKER_TOKEN),
+    OUTPUTS_DIR: mkdtempSync(join(tmpdir(), 'kq-out-')),
     ...envOver,
   });
   const logs = new LogCapture();

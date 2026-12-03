@@ -104,7 +104,61 @@ const TranslateFileSchema = z.object({
   system_prompt: z.string().min(1),
 });
 
+const JobsFileSchema = z
+  .object({
+    supervisor: z.object({
+      tick_s: z.number().positive(),
+      heartbeat_timeout_s: z.number().positive(),
+      start_timeout_s: z.number().positive(),
+      max_attempts: z.number().int().positive(),
+    }),
+    outputs: z.object({ retention_hours: z.number().positive(), max_upload_mb: z.number().positive() }),
+    providers: z.record(
+      z.string(),
+      z.discriminatedUnion('type', [
+        z.object({ type: z.literal('script'), start: z.string(), stop: z.string() }),
+        z.object({ type: z.literal('manual') }),
+      ]),
+    ),
+    packs: z.record(
+      z.string(),
+      z.object({
+        provider: z.string(),
+        gpu: z.string().optional(),
+        price_per_hour_usd: z.number().nonnegative(),
+        idle_stop_s: z.number().positive(),
+        max_machines: z.number().int().positive(),
+        models: z.array(z.string()),
+      }),
+    ),
+    models: z.record(z.string(), z.object({ repo: z.string(), gated: z.boolean().default(false) })),
+    job_types: z.record(
+      z.string(),
+      z.object({
+        pack: z.string(),
+        default_model: z.string(),
+        models: z.array(z.string()).min(1),
+        timeout_s: z.number().positive(),
+        ready: z.boolean().default(false),
+      }),
+    ),
+  })
+  .superRefine((f, ctx) => {
+    for (const [name, p] of Object.entries(f.packs)) {
+      if (!f.providers[p.provider]) ctx.addIssue({ code: 'custom', message: `pack ${name}: unknown provider ${p.provider}` });
+      for (const m of p.models) if (!f.models[m]) ctx.addIssue({ code: 'custom', message: `pack ${name}: unknown model ${m}` });
+    }
+    for (const [name, t] of Object.entries(f.job_types)) {
+      const pack = f.packs[t.pack];
+      if (!pack) ctx.addIssue({ code: 'custom', message: `job type ${name}: unknown pack ${t.pack}` });
+      for (const m of [t.default_model, ...t.models]) {
+        if (pack && !pack.models.includes(m)) ctx.addIssue({ code: 'custom', message: `job type ${name}: model ${m} not in pack ${t.pack}` });
+      }
+    }
+  });
+
 export type SafetyFile = z.infer<typeof SafetyFileSchema>;
+export type JobsFile = z.infer<typeof JobsFileSchema>;
 export type TranslateFile = z.infer<typeof TranslateFileSchema>;
 export type RateLimit = z.infer<typeof RateSchema>;
 
@@ -114,6 +168,7 @@ export interface FileConfig {
   tts: TtsFile;
   safety: SafetyFile;
   translate: TranslateFile;
+  jobs: JobsFile;
 }
 
 function loadYaml<T>(dir: string, file: string, schema: z.ZodType<T>): T {
@@ -139,6 +194,7 @@ export function loadFileConfig(dir: string): FileConfig {
     tts: loadYaml(dir, 'tts_languages.yaml', TtsFileSchema),
     safety: loadYaml(dir, 'safety.yaml', SafetyFileSchema),
     translate: loadYaml(dir, 'translate.yaml', TranslateFileSchema),
+    jobs: loadYaml(dir, 'jobs.yaml', JobsFileSchema),
   };
 }
 

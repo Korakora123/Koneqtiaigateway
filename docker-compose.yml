@@ -44,6 +44,7 @@ services:
       GATEWAY_LISTEN_HOST: 0.0.0.0
       CONFIG_DIR: /config
       USAGE_DB_PATH: /data/usage.db
+      OUTPUTS_DIR: /data/outputs
       OLLAMA_URL: http://ollama:11434
       SPEECH_URL: http://speech:9001
       TTS_URL: http://tts:9002

@@ -10,6 +10,10 @@ import { PriorityPool } from './queue/pool.js';
 import { isOffPeak } from './queue/offpeak.js';
 import { UsageStore } from './usage.js';
 import { AnswerCache } from './cache.js';
+import { JobStore } from './jobs/store.js';
+import { Supervisor } from './jobs/supervisor.js';
+import { buildProviders } from './jobs/providers.js';
+import { registerJobs, jobEnded } from './routes/jobs.js';
 import { Metrics } from './metrics.js';
 import { OllamaClient } from './backends/ollama.js';
 import { SpeechClient, TtsClient } from './backends/audio.js';
@@ -62,6 +66,10 @@ export function buildDeps(env: Env, files: FileConfig, now: () => Date = () => n
     pools,
     usage,
     cache: new AnswerCache(usage.db),
+    jobs: new JobStore(usage.db),
+    supervisor: null,
+    workerTokens: new KeyStore(Object.fromEntries(env.WORKER_TOKENS.map((h, i) => [`worker${i}`, h]))),
+    workerAllowList: new IpAllowList(env.WORKER_ALLOWED_IPS),
     metrics: new Metrics(Object.values(pools)),
     ollama: new OllamaClient(env.OLLAMA_URL),
     speech: new SpeechClient(env.SPEECH_URL),
@@ -108,11 +116,21 @@ export async function buildApp(opts: BuildOptions): Promise<{ app: FastifyInstan
       ctx.releaseRate?.();
     });
 
-    if (!deps.allowList.allows(req.ip)) {
+    const path = req.url.split('?')[0]!;
+    const internal = path.startsWith('/internal/');
+    if (!deps.allowList.allows(req.ip) && !(internal && deps.workerAllowList.allows(req.ip))) {
       metrics.rejections.inc({ reason: 'ip_not_allowed', pool: '' });
       throw new GatewayError(403, 'ip_not_allowed', 'source address not allowed');
     }
-    const path = req.url.split('?')[0]!;
+    if (internal) {
+      // GPU/CPU workers: worker token only (never a product key).
+      const wt = bearerToken(req.headers.authorization);
+      if (!wt || !deps.workerTokens.identify(wt)) {
+        metrics.rejections.inc({ reason: 'bad_worker_token', pool: '' });
+        throw new GatewayError(401, 'invalid_worker_token', 'missing or invalid worker token');
+      }
+      return;
+    }
     if (!path.startsWith('/v1/')) return; // /health, /metrics: IP allowlist only
 
     const token = bearerToken(req.headers.authorization);
@@ -233,6 +251,7 @@ export async function buildApp(opts: BuildOptions): Promise<{ app: FastifyInstan
   registerModels(app, deps);
   registerUsage(app, deps);
   registerSubtenants(app, deps);
+  registerJobs(app, deps);
   registerChat(app, deps);
   registerTranscriptions(app, deps);
   registerSpeech(app, deps);
@@ -240,6 +259,13 @@ export async function buildApp(opts: BuildOptions): Promise<{ app: FastifyInstan
   registerTranslate(app, deps);
   registerVoices(app, deps);
   registerEmbeddings(app);
+
+  if (env.SUPERVISOR_ENABLED && !opts.overrides?.supervisor) {
+    deps.supervisor = new Supervisor(files.jobs, deps.jobs, buildProviders(files.jobs.providers), app.log, env.GATEWAY_PUBLIC_URL, Date.now, {
+      onJobEnded: (id) => jobEnded(deps, id, app.log),
+    });
+    deps.supervisor.start();
+  }
 
   const sweeper = setInterval(() => deps.rateLimiter.sweep(), 60_000);
   sweeper.unref();
@@ -252,6 +278,7 @@ export async function buildApp(opts: BuildOptions): Promise<{ app: FastifyInstan
     clearInterval(pruner);
     clearInterval(cachePruner);
     for (const p of Object.values(deps.pools)) p.close();
+    await deps.supervisor?.stopAll();
     deps.usage.close();
   });
 

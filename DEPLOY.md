@@ -160,3 +160,20 @@ In the brain's env: `AI_GATEWAY_URL=https://ai.example.com:8443`, `AI_GATEWAY_KE
 `USE_AI_GATEWAY=true` (keep the old `OLLAMA_URL`/`WHISPER_URL`/… until verified). Use
 `sdk/` (`@koneqti/ai`): on `BusyError` send the reviewed holding reply; for safety, fall back to
 the keyword filter. After a week without problems remove MesgAI's own Ollama/Whisper/voice-engine.
+
+## 14. GPU jobs (images now; video / UGC / music as they are added)
+1. Pick the rental provider. For each pack you use (start with `image`), create **one** machine
+   with: a 24 GB GPU, a persistent volume at `/models` (~100 GB), image built from
+   `services/worker` (`docker build -t <registry>/koneqti-worker services/worker`), env
+   `GATEWAY_URL`, `WORKER_TOKEN`, `PACK=image`, `HF_TOKEN` (accept FLUX.1 dev / Kontext licences on
+   Hugging Face with that account), `SHUTDOWN_CMD` (the provider's "stop this machine" command).
+   Then **stop** it — the gateway starts it when jobs arrive.
+2. Worker token: `node gateway/scripts/gen-key.mjs worker` → KEY on the machine (`WORKER_TOKEN`),
+   sha256 in the gateway `.env` (`WORKER_TOKENS`).
+3. The GPU machine must reach the gateway: `GATEWAY_PUBLIC_URL` through the step-8 nginx file or
+   tunnel; add the provider's IP ranges to `WORKER_ALLOWED_IPS` (only `/internal/*` accepts them).
+4. Start/stop scripts: `config/providers/README.md` (copy the examples, check the provider's API,
+   `chmod +x`). Fill `GPU_PROVIDER_API_KEY`, `GPU_PROVIDER_MACHINES` in `.env`.
+5. Set the real hourly price per pack in `config/jobs.yaml` (`price_per_hour_usd`).
+6. Test: submit one `image.generate` job, watch `/health` → `gpu.machines` (starting → ready → busy),
+   then idle 10 min → the machine is stopped (check the provider's dashboard too).

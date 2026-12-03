@@ -70,3 +70,20 @@ test('translate posts texts with defaults from=auto, context=chat', async () => 
   assert.equal(f.calls[0].url, 'http://gw/v1/translate');
   assert.deepEqual(JSON.parse(f.calls[0].init.body), { texts: ['Salam'], from: 'auto', to: 'en', context: 'chat' });
 });
+
+test('createJob → waitJob → jobOutput', async () => {
+  const done = { id: 'job_1', status: 'succeeded', outputs: [{ name: 'image_0.png', url: '/v1/jobs/job_1/outputs/image_0.png' }] };
+  const f = fakeFetch([
+    { status: 202, body: { id: 'job_1', status: 'queued' } },
+    { status: 200, body: { id: 'job_1', status: 'running' } },
+    { status: 200, body: done },
+    { status: 200, body: 'PNGDATA' },
+  ]);
+  const ai = new KoneqtiAI({ url: 'http://gw', key: 'k', fetch: f });
+  const j = await ai.createJob('image.generate', { prompt: 'sofa', aspect_ratio: '2:3' }, { subtenant: 'b', model: 'flux-dev' });
+  assert.deepEqual(JSON.parse(f.calls[0].init.body), { type: 'image.generate', input: { prompt: 'sofa', aspect_ratio: '2:3' }, model: 'flux-dev' });
+  const fin = await ai.waitJob(j.id, { subtenant: 'b', pollMs: 1 });
+  assert.equal(fin.status, 'succeeded');
+  assert.equal((await ai.jobOutput(fin, undefined, { subtenant: 'b' })).toString(), 'PNGDATA');
+  assert.equal(f.calls[3].url, 'http://gw/v1/jobs/job_1/outputs/image_0.png');
+});

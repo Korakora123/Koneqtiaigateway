@@ -38,6 +38,19 @@ const EnvSchema = z.object({
   CONFIG_DIR: z.string().default('../config'),
   USAGE_DB_PATH: z.string().default('./usage.db'),
   USAGE_RETENTION_DAYS: z.coerce.number().int().positive().default(180),
+  /** sha256 hashes of worker tokens (GPU/CPU workers calling /internal/*), comma-separated. */
+  WORKER_TOKENS: csv.pipe(z.array(z.string().regex(/^[a-f0-9]{64}$/i, 'WORKER_TOKENS must be sha256 hex values'))).default([]),
+  /** Extra source addresses allowed on /internal/* only (e.g. the GPU provider's IP ranges). */
+  WORKER_ALLOWED_IPS: csv.default([]),
+  /** URL workers use to reach this gateway (passed to the provider start script). */
+  GATEWAY_PUBLIC_URL: z.string().default('http://127.0.0.1:8787'),
+  /** Where job result files are stored. */
+  OUTPUTS_DIR: z.string().default('./outputs'),
+  /** Run the GPU supervisor (start/stop rented machines). */
+  SUPERVISOR_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
   /** Voices endpoints / voice cloning. Stage 0 = false → 501 not_available_until_gpu. */
   VOICE_CLONE_ENABLED: z
     .enum(['true', 'false'])

@@ -288,3 +288,11 @@ describe('language helpers', () => {
     expect(decideSource(null, { code: null, strength: 0 })).toEqual({ lang: null, confidence: 0 });
   });
 });
+
+describe('worker token config', () => {
+  it('accepts sha256 hashes only', () => {
+    expect(loadEnv({ WORKER_TOKENS: 'a'.repeat(64) }).WORKER_TOKENS).toHaveLength(1);
+    expect(loadEnv({}).WORKER_TOKENS).toEqual([]);
+    expect(() => loadEnv({ WORKER_TOKENS: 'not-a-hash' })).toThrow(/WORKER_TOKENS/);
+  });
+});

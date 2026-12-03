@@ -74,9 +74,10 @@ See `.env.example`.
 | Suite | Result |
 |---|---|
 | `npm --prefix gateway run typecheck` | ✅ clean (strict) |
-| `npm --prefix gateway test` (vitest) | ✅ 54 passed — translate (auto-detect, per-text cache, same-language shortcut, validation, realtime call), answer cache (hit/miss/off, per business, deleted with the business), queue priorities (realtime instant 503, fast jobs, batch gating), deadlines, auth, tenant/subtenant contract, subtenant limits, usage per business, settings/delete, chat + streaming, JSON schema, 503 + Retry-After, no text in logs, audio routes + formats, 422/501, health, DB migration |
+| `npm --prefix gateway test` (vitest) | ✅ 66 passed — GPU job lane (supervisor start/idle-stop/dead-worker/start-timeout/stop-retry, worker auth, cancel, webhook signature, privacy), translate (auto-detect, per-text cache, same-language shortcut, validation, realtime call), answer cache (hit/miss/off, per business, deleted with the business), queue priorities (realtime instant 503, fast jobs, batch gating), deadlines, auth, tenant/subtenant contract, subtenant limits, usage per business, settings/delete, chat + streaming, JSON schema, 503 + Retry-After, no text in logs, audio routes + formats, 422/501, health, DB migration |
 | `pytest services/speech` | ✅ 18 passed (incl. lazy load / idle unload) (fake model + real decoding of wav 8/16/44.1 kHz, ogg/opus, mp3, m4a, webm) |
 | `pytest services/tts` | ✅ 17 passed (incl. idle voice unload) (fake voice; real ffmpeg for ogg_opus/mp3/mulaw_8k/pcm_16k; Urdu→Devanagari) |
+| `pytest services/worker` | ✅ 15 passed (job loop, model download/swap/idle unload, image presets & validation, idle shutdown) |
 | `npm --prefix sdk test`, `npm --prefix evals test` | ✅ 5 + 4 passed |
 | `docker compose config` (base + slice override) | ✅ valid; limits sum checked |
 | End-to-end: built gateway + fake Ollama → `bench/run.js` + `evals/run.js` | ✅ scripts run, headers/usage/logs correct |
@@ -115,10 +116,25 @@ Only a sha256 of the request is stored, never the prompt; answers expire and are
 `DELETE /v1/subtenants/:id/data`. Response header `x-kq-cache`; hits cost 0 tokens and show as
 `cache_hits` in `/v1/usage`.
 
-## Creative models (Reelora, PinForge/BlogBot, social/UGC, MesgAI voice)
-`MODEL_REGISTRY.md`: best-quality model per job (images, edits, video, UGC talking avatars,
-lip-sync, voice cloning, upscaling, music), hardware per model, and status. All are **missing**
-from the gateway; they need GPU workers (a 24 GB GPU covers almost all) and the `/v1/jobs` lane.
+## GPU jobs (rented GPUs, on only when there is work)
+- `POST /v1/jobs {type, input, model?, webhook_url?}` → 202 `{id, status: queued}` · `GET /v1/jobs/:id`
+  · `GET /v1/jobs/:id/outputs/:name` · `POST /v1/jobs/:id/cancel` · `GET /v1/jobs` — scoped per business.
+- **Supervisor** (in the gateway): jobs waiting and no machine → starts the pack's GPU machine via
+  `config/providers/start-gpu.sh`; idle `idle_stop_s` (10 min; 5 min for 80 GB) → stops it; dead
+  worker → stop + re-queue job once; machine never registers in 15 min → stop + retry; failed stop
+  → retried every tick and `/health` alert `gpu_machine_stop_failed`.
+- **Worker** (`services/worker`, runs on the GPU): downloads models on first use into a persistent
+  `/models` volume, keeps one big model on the GPU, unloads after 10 min idle, heartbeats, uploads
+  results, and when idle exits and runs `SHUTDOWN_CMD` (second safety net against billing).
+- Packs (`config/jobs.yaml`): `image` (FLUX schnell/dev, Qwen-Image, Qwen-Image-Edit, FLUX Kontext,
+  Real-ESRGAN) · `video` · `video-xl` (80 GB) · `ugc` · `audio`.
+- **Ready now:** `image.generate`, `image.edit` (aspect ratios 1:1, 4:5, 9:16, 2:3 pin, 16:9, 3:2;
+  1–4 images; png/jpg/webp). Registered, worker handler next: upscale, video, UGC talking/lip-sync,
+  voice cloning, music → `501 job_type_not_ready` until built.
+- Ledger: one row per finished job (`job.<type>`) with GPU seconds and cost (`price_per_hour_usd`).
+  Prompts are dropped when the job ends; result files deleted after 72 h.
+- Not yet run on a real GPU (no GPU here): diffusers pipelines are unit-tested with fakes only.
+- Creative model choices per job: `MODEL_REGISTRY.md`.
 
 ## Owner manual steps (see DEPLOY.md)
 1. Approve/do: Docker (if missing), 4 GB swap file.
