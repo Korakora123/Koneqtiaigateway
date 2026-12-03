@@ -1,17 +1,61 @@
-# MODEL_REGISTRY.md — licence & hardware check for Reelora / KoneqtiStudio models
+# MODEL_REGISTRY.md — creative models for Koneqti products
 
-Checked **3 Dec 2026** from each model's official GitHub repo / Hugging Face card / licence file
-(URLs below). This is a licence reading, not legal advice. Licences change: re-check before
-shipping (spec rule: "licences re-checked from licence files before shipping"), and set
-`licence_ok: true` in the gateway registry only after a person has read the licence.
+Which models produce the quality our products need, what each one is best at, what hardware it
+needs, and whether the gateway has it yet. Users: **Reelora / KoneqtiStudio** (video), **PinForge /
+BlogBot / KoneqtiSEO** (images), **social media products** (posts, UGC-style videos), **MesgAI**
+(voice notes, owner's voice).
 
-**Status in the gateway today: none of these are installed** (gateway Stage 0 has Qwen3-4B,
-faster-whisper small, Piper). Image / video / 3D are planned for later (owner, Nov 2026); almost all
-of these models need a GPU (master spec §8.5–§9 GPU lane).
+Quality notes are our judgement from the models' published results — **to be confirmed on our own
+test prompts** (master spec §13: golden set before a model goes live). Status today: the gateway
+has only Qwen3-4B (text), faster-whisper (speech-to-text) and Piper (basic TTS). **Everything below
+marked "missing" still has to be added**, on GPU workers (VPS2 has no GPU).
 
-Legend: ✅ commercial use OK · ⚠️ conditional / check first · ❌ not for commercial use (Reelora is a business)
+## A. Recommended stack per job
 
-## 1. Verdict per model
+| Job | Best quality | Fast / draft | Notes | Status |
+|---|---|---|---|---|
+| **Blog headers, pins, social images** | FLUX.1 dev (photoreal, best aesthetics) · Qwen-Image (best at text inside images) | FLUX.1 schnell (1–4 steps) | English text in images: Qwen-Image. Urdu/Arabic text: no model writes it reliably → add text as an overlay in code | missing |
+| **Image edits** (change background, product swap, style) | FLUX.1 Kontext dev · Qwen-Image-Edit | — | Qwen-Image-Edit also edits text inside images | missing |
+| **Text/image → video** (Reelora scenes, social clips) | Wan 2.2 A14B (top open quality, 720p) · HunyuanVideo | Wan 2.2 TI2V-5B (720p, one 24 GB GPU) · LTX-Video / LTX-2.5 (near real-time drafts) | Draft with 5B/LTX → final with A14B only after approval (master §9 draft→final) | missing |
+| **UGC talking person** (avatar speaks a script, full body/upper body) | InfiniteTalk (audio-driven, long videos, natural head + body motion) | MuseTalk (real-time, lower quality) | Image or video of a person + voice audio → talking video | missing |
+| **Lip-sync existing video** (dub a real clip into another language) | LatentSync 1.6 (sharpest lips) | MuseTalk | Wav2Lip is the old generation — visibly blurrier mouth; keep only as fallback | missing |
+| **Face clean-up after lip-sync / upscaling** | CodeFormer | GFPGAN | Fixes faces in low-res frames | missing |
+| **Upscale to 1080p / 4K** | Real-ESRGAN | — | Images and video frames | missing |
+| **Smooth motion (24 → 48/60 fps)** | RIFE | — | Makes generated video look fluid | missing |
+| **Voice-over, natural (stock voices)** | CosyVoice 2/3 (very natural, emotion) · Kokoro (fast, clean English) | Kokoro on CPU | Kokoro: en, hi, es, pt-BR. CosyVoice: en, es + others (no ur/ar/hi) | missing |
+| **Voice cloning** (owner's / creator's voice for UGC and MesgAI) | Chatterbox Multilingual (ar, hi, tr, es, pt, en … 23 langs) · GPT-SoVITS (strongest cloning, zh/en/ja/ko) · F5-TTS · XTTS-v2 (17 langs incl. ar, hi, tr) | — | **Urdu:** no model has native Urdu. Best route: clone in **Hindi** and feed Urdu text converted to Devanagari (spoken Urdu ≈ spoken Hindi). Test quality per language | missing (only Piper) |
+| **Speech-to-text, subtitles** | Whisper large-v3-turbo (GPU) | Whisper small (CPU, in use) | Word timestamps → captions for social videos | small ✅, large missing |
+| **Music / background tracks** | ACE-Step 1.5 (fast, good quality, < 4 GB) · HeartMuLa | ACE-Step turbo | Instrumental beds for reels | missing |
+| **Songs with vocals** | YuE2 (full songs with lyrics) | — | | missing |
+
+### UGC video pipeline (social media demand) — how the models combine
+```
+script (Qwen3-4B / later bigger LLM)  →  voice (cloned voice: Chatterbox / GPT-SoVITS, or stock: CosyVoice)
+ → avatar: photo/clip of the creator → InfiniteTalk (talking, body motion)   [or real clip → LatentSync]
+ → B-roll: product shots Qwen-Image / FLUX → Wan 2.2 image-to-video
+ → CodeFormer (faces) → Real-ESRGAN (1080p) → RIFE (smooth) → Whisper (captions)
+ → music bed ACE-Step → FFmpeg assembly (CPU)  →  9:16 reel / short
+```
+
+## B. Hardware (what we need to run this)
+
+| GPU class | Runs well | Use |
+|---|---|---|
+| **24 GB** (RTX 4090 / L4 / A5000-class) | FLUX dev/schnell, Qwen-Image & Edit (fp8/offload), Wan 2.2 TI2V-5B, LTX, InfiniteTalk (fp8), LatentSync 1.6 (18 GB), MuseTalk, CodeFormer, Real-ESRGAN, RIFE, CosyVoice, Chatterbox, GPT-SoVITS, ACE-Step, YuE2, Whisper large | **Covers almost everything** — the sensible first GPU |
+| **48–80 GB** (A6000 / A100 / H100) | Wan 2.2 A14B (top quality video), HunyuanVideo (45–60 GB min) | Final renders only; rent by the hour |
+| **VPS2 CPU (today)** | Whisper small, Piper, Kokoro; Real-ESRGAN / RIFE / ACE-Step as slow night jobs | Not enough for images or video |
+
+Gateway side (master spec §7, §9): products send `POST /v1/jobs` (image, video, UGC, music);
+the gateway queues them and GPU workers (rented per job, or one monthly 24 GB server) pull jobs,
+cache results, and report cost per image / per second of video.
+
+## C. Licence notes (for the record — required before a model goes live)
+Some of the models above have non-commercial weights (FLUX.1 dev, FLUX.1 Kontext dev, F5-TTS,
+XTTS-v2, Wav2Lip, CodeFormer, HeartMuLa MuLaCover, YuE2 for companies); some are conditional
+(LTX-2.x above US$10M revenue, HunyuanVideo outside EU/UK/South Korea). Black Forest Labs sells
+commercial FLUX dev/Kontext licences. Details and sources below — checked 3 Dec 2026.
+
+## C1. Licence per model
 
 ### Images and edits
 | Model | Licence | Commercial | Hardware | Notes |
@@ -70,7 +114,7 @@ Legend: ✅ commercial use OK · ⚠️ conditional / check first · ❌ not for
 | HeartMuLa **MuLaCover** (cover songs) | weights CC BY-NC 4.0 + MODEL_LICENSE | ❌ (weights and outputs) | GPU | As you noted — exclude |
 | YuE2 (YuE2-3B) | code Apache-2.0, weights CC BY-NC 4.0 + individual-creator permission | ❌ for a company without a licence | 24 GB VRAM | "does not authorize commercial use of the model weights by companies" → Reelora needs a commercial licence from the authors |
 
-## 2. Summary
+## C2. Licence summary
 
 **Cleared (✅):** Qwen-Image, Qwen-Image-Edit, FLUX.1 schnell, Wan 2.2, InfiniteTalk, Kokoro,
 CosyVoice 2/3, Chatterbox (MIT, but unmaintained), Whisper, Real-ESRGAN, RIFE, ACE-Step 1.5,
@@ -87,21 +131,21 @@ Wav2Lip, CodeFormer, HeartMuLa MuLaCover, YuE2 (company use, unless licensed).
 Wav2Lip → InfiniteTalk / LatentSync / MuseTalk · F5-TTS / XTTS-v2 → Kokoro, CosyVoice, Chatterbox ·
 YuE2 → ACE-Step 1.5 / HeartMuLa · CodeFormer → to find (GFPGAN to check).
 
-## 3. Hardware reality (VPS2 has no GPU)
+## C3. Hardware notes from the model pages
 - **CPU on VPS2 is realistic for:** Whisper (in use), Kokoro, Piper; Real-ESRGAN / RIFE / ACE-Step
   only as slow overnight batch.
 - **Needs a rented GPU (master spec §9 GPU lane):** Qwen-Image(-Edit), FLUX schnell at useful speed,
   Wan 2.2 (≥ 24 GB), HunyuanVideo (≥ 45–60 GB), LTX-2.x, InfiniteTalk, LatentSync (8–18 GB),
   MuseTalk, CosyVoice, Chatterbox, HeartMuLa, YuE2.
 
-## 4. Not yet verified (do before shipping)
+## C4. Not yet verified
 Apache/MIT LICENSE files were read from repo badges/cards, not always the full text · LTX-Video
 v0.9.x licence files · LatentSync OpenRAIL++ text · dependency licences: Wan2.1 base (InfiniteTalk),
 chinese-wav2vec2, InsightFace, GFPGAN, basicsr, dwpose, S3FD, GPT-SoVITS bundled models, MuLaCover
 MODEL_LICENSE, YuE2 third-party notices · Qwen-Image-2512 / Edit-2511 · VRAM figures not stated by
 FLUX, Qwen-Image, HeartMuLa.
 
-## 5. Sources read
+## C5. Sources read
 Qwen: huggingface.co/Qwen/Qwen-Image, github.com/QwenLM/Qwen-Image, huggingface.co/Qwen/Qwen-Image-Edit ·
 FLUX: huggingface.co/black-forest-labs/FLUX.1-schnell, …/FLUX.1-dev (+ LICENSE.md), …/FLUX.1-Kontext-dev ·
 Wan: github.com/Wan-Video/Wan2.2, huggingface.co/Wan-AI/Wan2.2-T2V-A14B ·
