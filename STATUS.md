@@ -136,6 +136,38 @@ Only a sha256 of the request is stored, never the prompt; answers expire and are
 - Not yet run on a real GPU (no GPU here): diffusers pipelines are unit-tested with fakes only.
 - Creative model choices per job: `MODEL_REGISTRY.md`.
 
+## Remaining jobs (to-do list)
+
+**A. Deploy and measure (needs VPS2 / a rented GPU — nothing below has run on real hardware yet)**
+1. Deploy the stack on VPS2 (DEPLOY.md), confirm limits, `/health`, other backends unaffected.
+2. Run `node bench/run.js` (realistic ~900-token MesgAI prompts) → decide next speed steps.
+3. Run `npm --prefix evals run eval` incl. `--only translate` (Roman Urdu, Arabic quality).
+4. `docker stats` idle vs busy → confirm RAM estimates; decide raising the 6 GB cap (owner, written).
+5. Choose GPU provider, create the `image` machine, fill `config/providers/*`, real `price_per_hour_usd`;
+   first real `image.generate` / `image.edit` run; confirm machine stops when idle.
+6. Piper voice licence check (MODEL_CARDs) and 8 kHz phone-audio WER test set.
+
+**B. Gateway features still to build**
+7. GPU worker handlers (registered, return 501 today): `image.upscale` (Real-ESRGAN),
+   `video.generate` (Wan 2.2 5B / LTX), `video.final` (Wan 2.2 A14B / HunyuanVideo, 80 GB),
+   `video.interpolate` (RIFE), `ugc.talking` (InfiniteTalk), `ugc.lipsync` (LatentSync),
+   `voice.clone_tts` (Chatterbox / GPT-SoVITS / CosyVoice), `music.generate` (ACE-Step / HeartMuLa / YuE2).
+8. UGC pipeline job (script → voice → talking avatar → B-roll → clean-up → captions → music → reel).
+9. Fashion / virtual try-on pack (photo → body & style analysis → outfit recommendation → try-on per
+   garment) — model choice in the research report (`reports/`).
+10. "Not AI-looking" finishing steps (realism, grain, colour, camera motion) — see research report.
+11. Voice cloning with consent (handover Part 2) — needs model choice; Chatterbox is retired.
+12. Live calls (handover Part 4): streaming ASR WebSocket, streaming TTS, per-turn timings.
+13. Master spec still open: profiles (`x-kq-profile`), model registry with prices + circuit breaker,
+    budgets per tenant, semantic cache, quality check & escalation, `/v1/savings` report,
+    embeddings (`/v1/embeddings` = 501), document pack (OCR), OpenTelemetry. Cloud providers: optional, later.
+14. Optional: smaller safety model (Qwen3-1.7B) only if the benchmark shows 4B misses 1.5 s;
+    Kokoro as Piper upgrade for en/hi/es/pt; time-of-day `OLLAMA_KEEP_ALIVE`.
+
+**C. Owner decisions pending**
+15. GPU provider; VPS2 vCPU count (`nproc`); 6 GB cap after benchmark; safety category list
+    (MesgAI vs gateway); voice-cloning model; MesgAI cutover date.
+
 ## Owner manual steps (see DEPLOY.md)
 1. Approve/do: Docker (if missing), 4 GB swap file.
 2. Create product keys (MesgAI's as product `mesgai`); fill `.env` (`PRODUCT_KEYS`, `ALLOWED_IPS`, `TZ`).
