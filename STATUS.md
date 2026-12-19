@@ -154,8 +154,11 @@ Only a sha256 of the request is stored, never the prompt; answers expire and are
    `voice.clone_tts` (Chatterbox / GPT-SoVITS / CosyVoice), `music.generate` (ACE-Step / HeartMuLa / YuE2).
 8. UGC pipeline job (script → voice → talking avatar → B-roll → clean-up → captions → music → reel).
 9. Fashion / virtual try-on pack (photo → body & style analysis → outfit recommendation → try-on per
-   garment) — model choice in the research report (`reports/`).
-10. "Not AI-looking" finishing steps (realism, grain, colour, camera motion) — see research report.
+   garment) — models and pipeline: `reports/Open models realistic video and fashion.md` §fashion.
+10. "Not AI-looking" finishing steps (SeedVR2/RIFE, moderate face restore, grade, grain last, C2PA +
+    platform AI labels) — same report. Also from it: video picks MiniMax H3 / LTX-2.5 (final) and
+    Wan 2.2 / HunyuanVideo 1.5 (draft); UGC LongCat-Video-Avatar 1.6 vs Kandinsky S2V Pro.
+    Benchmark list in the report must run on a rented GPU before committing to models.
 11. Voice cloning with consent (handover Part 2) — needs model choice; Chatterbox is retired.
 12. Live calls (handover Part 4): streaming ASR WebSocket, streaming TTS, per-turn timings.
 13. Master spec still open: profiles (`x-kq-profile`), model registry with prices + circuit breaker,
