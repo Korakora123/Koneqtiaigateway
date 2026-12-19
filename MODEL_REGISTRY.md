@@ -11,23 +11,35 @@ has only Qwen3-4B (text), faster-whisper (speech-to-text) and Piper (basic TTS).
 marked "missing" still has to be added** as a worker handler; the GPU job lane, supervisor
 (machines on only when there is work) and worker are built — see STATUS.md "GPU jobs".
 
-## A. Recommended stack per job
+## A. Recommended stack per job (updated 19 Dec 2026 from the research report)
 
-| Job | Best quality | Fast / draft | Notes | Status |
-|---|---|---|---|---|
-| **Blog headers, pins, social images** | FLUX.1 dev (photoreal, best aesthetics) · Qwen-Image (best at text inside images) | FLUX.1 schnell (1–4 steps) | English text in images: Qwen-Image. Urdu/Arabic text: no model writes it reliably → add text as an overlay in code | **built** (`image.generate`), not yet run on a GPU |
-| **Image edits** (change background, product swap, style) | FLUX.1 Kontext dev · Qwen-Image-Edit | — | Qwen-Image-Edit also edits text inside images | **built** (`image.edit`), not yet run on a GPU |
-| **Text/image → video** (Reelora scenes, social clips) | Wan 2.2 A14B (top open quality, 720p) · HunyuanVideo | Wan 2.2 TI2V-5B (720p, one 24 GB GPU) · LTX-Video / LTX-2.5 (near real-time drafts) | Draft with 5B/LTX → final with A14B only after approval (master §9 draft→final) | missing |
-| **UGC talking person** (avatar speaks a script, full body/upper body) | InfiniteTalk (audio-driven, long videos, natural head + body motion) | MuseTalk (real-time, lower quality) | Image or video of a person + voice audio → talking video | missing |
-| **Lip-sync existing video** (dub a real clip into another language) | LatentSync 1.6 (sharpest lips) | MuseTalk | Wav2Lip is the old generation — visibly blurrier mouth; keep only as fallback | missing |
-| **Face clean-up after lip-sync / upscaling** | CodeFormer | GFPGAN | Fixes faces in low-res frames | missing |
-| **Upscale to 1080p / 4K** | Real-ESRGAN | — | Images and video frames | missing |
-| **Smooth motion (24 → 48/60 fps)** | RIFE | — | Makes generated video look fluid | missing |
-| **Voice-over, natural (stock voices)** | CosyVoice 2/3 (very natural, emotion) · Kokoro (fast, clean English) | Kokoro on CPU | Kokoro: en, hi, es, pt-BR. CosyVoice: en, es + others (no ur/ar/hi) | missing |
-| **Voice cloning** (owner's / creator's voice for UGC and MesgAI) | Chatterbox Multilingual (ar, hi, tr, es, pt, en … 23 langs) · GPT-SoVITS (strongest cloning, zh/en/ja/ko) · F5-TTS · XTTS-v2 (17 langs incl. ar, hi, tr) | — | **Urdu:** no model has native Urdu. Best route: clone in **Hindi** and feed Urdu text converted to Devanagari (spoken Urdu ≈ spoken Hindi). Test quality per language | missing (only Piper) |
-| **Speech-to-text, subtitles** | Whisper large-v3-turbo (GPU) | Whisper small (CPU, in use) | Word timestamps → captions for social videos | small ✅, large missing |
-| **Music / background tracks** | ACE-Step 1.5 (fast, good quality, < 4 GB) · HeartMuLa | ACE-Step turbo | Instrumental beds for reels | missing |
-| **Songs with vocals** | YuE2 (full songs with lyrics) | — | | missing |
+Owner decision (19 Dec 2026): **chosen by quality only**; licence is not a selection criterion.
+Every pick still goes through the Step 1 bake-off in STATUS.md before it is built.
+
+| Job | Final quality | Draft / fast | Status |
+|---|---|---|---|
+| Blog, pin, social images | FLUX.1 dev · FLUX.1 Krea dev (least "AI look") · Qwen-Image (text in images) + skin-detail LoRAs | FLUX.1 schnell | generate/edit **built**, not yet run on a GPU; Krea + LoRAs to add |
+| Image edits | Qwen-Image-Edit · FLUX.1 Kontext dev | — | **built** (`image.edit`) |
+| Video / reels / B-roll | MiniMax H3 (best open, sound) · LTX-2.5 (4K, sound) | Pika H3 Flex (6-step H3) · Wan 2.2 5B + Lightning · HunyuanVideo 1.5 | missing |
+| UGC talking person | LongCat-Video-Avatar 1.6 · Kandinsky S2V Pro (A/B) | InfiniteTalk | missing |
+| Lip-sync real footage | LatentSync 1.6 | MuseTalk 1.5 | missing |
+| Voice / cloning | Higgs TTS 3 (ur, ar, hi, tr, es, pt, en) | CosyVoice 3 · Qwen3-TTS · Chatterbox Multilingual V3 · IndexTTS-2 (exact duration) | missing (Piper only) |
+| Upscale | SeedVR2 | FlashVSR (speed) · Real-ESRGAN (cheap) | missing |
+| Smooth motion | GIMM-VFI (complex motion) | RIFE | missing |
+| Face clean-up | CodeFormer at fidelity 0.7–0.9, only damaged faces | GFPGAN | missing |
+| Music | ACE-Step 1.5 · HeartMuLa · YuE2 (songs) | ACE-Step turbo | missing |
+| Speech-to-text | Whisper large-v3-turbo | Whisper small (in use) | small ✅ |
+| **Fashion: body shape** | SAM 3D Body · CameraHMR / PromptHMR (+ user height; ~7–8 % error, sizes approximate) | — | missing |
+| **Fashion: skin tone / colours** | skin segmentation + white balance + CIELAB → Monk scale, 4 colour seasons | — (CPU) | missing |
+| **Fashion: garment recognition / catalogue** | Marqo-FashionSigLIP (CPU) · fine-tuned Qwen3-VL for attributes | — | missing |
+| **Fashion: recommendations** | style rules + compatibility scorer + Qwen3 JSON reasons from retrieved items | — | missing |
+| **Fashion: try-on per garment** | Oxygen-TryOn (all items, layering) · OmniTry (shoes, jewellery) · FitDiT / Leffa (detail) | CatVTON | missing |
+| **Fashion: masks / parsing** | SAM 3 (text prompts per garment) · Sapiens / SCHP | — | missing |
+| **Fashion: try-off (flat garment)** | TryOffDiff · Voost / Any2AnyTryon | — | missing |
+| **Fashion: try-on video** | Wan 2.2 I2V / Wan-Animate on the try-on image · MagicTryOn | — | missing |
+
+Finishing on VPS2 CPU (FFmpeg): colour grade (LUT) → film grain **last** → captions/edit; C2PA /
+IPTC metadata and platform AI labels (YouTube, Meta, TikTok, Pinterest; EU AI Act Art. 50).
 
 ### UGC video pipeline (social media demand) — how the models combine
 ```
@@ -50,7 +62,7 @@ Gateway side (master spec §7, §9): products send `POST /v1/jobs` (image, video
 the gateway queues them and GPU workers (rented per job, or one monthly 24 GB server) pull jobs,
 cache results, and report cost per image / per second of video.
 
-## C. Licence notes (for the record — required before a model goes live)
+## C. Licence notes (reference only — owner decided 19 Dec 2026 that licence is not a selection criterion)
 Some of the models above have non-commercial weights (FLUX.1 dev, FLUX.1 Kontext dev, F5-TTS,
 XTTS-v2, Wav2Lip, CodeFormer, HeartMuLa MuLaCover, YuE2 for companies); some are conditional
 (LTX-2.x above US$10M revenue, HunyuanVideo outside EU/UK/South Korea). Black Forest Labs sells
