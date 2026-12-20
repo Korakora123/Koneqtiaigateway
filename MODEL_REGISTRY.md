@@ -37,6 +37,11 @@ Every pick still goes through the Step 1 bake-off in STATUS.md before it is buil
 | **Fashion: masks / parsing** | SAM 3 (text prompts per garment) · Sapiens / SCHP | — | missing |
 | **Fashion: try-off (flat garment)** | TryOffDiff · Voost / Any2AnyTryon | — | missing |
 | **Fashion: try-on video** | Wan 2.2 I2V / Wan-Animate on the try-on image · MagicTryOn | — | missing |
+| **AI influencer: create persona** | FLUX.1 Krea dev · FLUX.1 dev · Qwen-Image (many candidates, pick one) | FLUX.1 schnell | missing |
+| **AI influencer: character sheet** | Qwen-Image-Edit · FLUX Kontext dev (30–50 consistent images) | — | missing |
+| **AI influencer: lock identity** | character LoRA for FLUX / Qwen-Image (ai-toolkit, FluxGym; ~1–2 h on 24 GB) + Wan 2.2 video LoRA | PuLID-FLUX · InfiniteYou · InstantID (no training, less consistent) | missing — not yet researched |
+| **AI influencer: voice** | Higgs TTS 3 / Qwen3-TTS (designed voice, or a consenting voice actor), one fixed reference clip | — | missing |
+| **AI influencer: content** | photos via LoRA · outfits via try-on · reels via H3 / LTX-2.5 / Wan 2.2 + LoRA · talking via LongCat-Video-Avatar 1.6 / Kandinsky S2V Pro | — | missing |
 
 Finishing on VPS2 CPU (FFmpeg): colour grade (LUT) → film grain **last** → captions/edit; C2PA /
 IPTC metadata and platform AI labels (YouTube, Meta, TikTok, Pinterest; EU AI Act Art. 50).

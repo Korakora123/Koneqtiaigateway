@@ -187,6 +187,18 @@ models. Model picks per job: `MODEL_REGISTRY.md` §A; evidence: `reports/Open mo
   background; Oxygen-TryOn / OmniTry / Leffa / FitDiT) → try-off for worn product photos → upscale →
   optional short video (Wan 2.2 I2V or MagicTryOn). Needs our own labelled regional-clothing data.
 
+**Step 8b — AI influencer (original persona, pack `ugc` + `image`)**: create the persona once
+  (FLUX.1 Krea dev / FLUX.1 dev / Qwen-Image candidates; check it does not resemble a real person) →
+  character sheet of 30–50 images (Qwen-Image-Edit / FLUX Kontext) → train a character LoRA for
+  FLUX or Qwen-Image (~1–2 h on 24 GB; ai-toolkit / FluxGym) and a Wan 2.2 video LoRA → fixed
+  original voice (Higgs TTS 3 / Qwen3-TTS voice design, or a consenting voice actor) → content jobs
+  with the locked persona: photos, outfits via the Step 8 try-on, reels (H3 / LTX-2.5 / Wan 2.2 +
+  LoRA), talking videos (LongCat-Video-Avatar 1.6 / Kandinsky S2V Pro + persona voice) → finishing.
+  Gateway work: `persona.create`, `persona.train_lora` job types, a persona store (LoRA files, voice
+  reference, style settings per business). Content labelled as AI per platform rules.
+  Identity tools (LoRA training, PuLID-FLUX, InfiniteYou, InstantID) were not in the Dec 2026
+  research — check them in the Step 1 bake-off.
+
 **Step 9 — MesgAI next parts**: live calls (handover Part 4: streaming ASR WebSocket, streaming
   TTS, per-turn timings); MesgAI cutover.
 
